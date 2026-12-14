@@ -2,27 +2,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Mapping 
-from pathlib import Path
-import joblib
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
 import torch.nn as nn
 from sklearn.metrics import accuracy_score, confusion_matrix, roc_auc_score
 
-import settings
+
+
+from settings import (
+    EVAL_BATCH_SIZE
+)
+
 
 from data.v3_shared_data import SharedData
-from models.v3_mlp import EmberNNTorch
-
-
-EVAL_BATCH_SIZE = settings.EVAL_BATCH_SIZE
-CHECKPOINT_V3_PATH = settings.CHECKPOINT_V3_PATH
-DETECTOR_V3_SCALER_PATH = settings.DETECTOR_V3_SCALER_PATH
-DIM_V3 = settings.DIM_V3
-THRESHOLD_V3 = settings.THRESHOLD_V3
-
 
 
 # ---------------------------------------------------------------------
@@ -270,206 +264,3 @@ def summarize(
 
 
 
-
-
-def load_mlp_v3_detector(
-    checkpoint_path: Path = CHECKPOINT_V3_PATH,
-    device: torch.device | str = "cpu",
-) -> torch.nn.Module:
-    """
-    Load the EMBER-v3 neural detector for inference or attack generation.
-    """
-    checkpoint_path = Path(checkpoint_path)
-    device = torch.device(device)
-
-    if not checkpoint_path.is_file():
-        raise FileNotFoundError(
-            f"Detector checkpoint not found: {checkpoint_path}"
-        )
-
-    model = EmberNNTorch(
-        n_features=DIM_V3,
-    ).to(device)
-
-    checkpoint = torch.load(
-        checkpoint_path,
-        map_location=device,
-        weights_only=False,
-    )
-
-    state_dict = remove_module_prefix(
-        extract_state_dict(checkpoint)
-    )
-
-    model.load_state_dict(
-        state_dict,
-        strict=True,
-    )
-
-    model.eval()
-
-    for parameter in model.parameters():
-        parameter.requires_grad_(False)
-
-    return model
-
-
-
-
-
-def load_sklearn_scaler(
-    path: Path = DETECTOR_V3_SCALER_PATH,
-):
-    """
-    Load and validate the StandardScaler used by the detector.
-    """
-    path = Path(path)
-
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"Detector scaler not found: {path}"
-        )
-
-    scaler = joblib.load(path)
-
-    for attribute in ("mean_", "scale_"):
-        if not hasattr(scaler, attribute):
-            raise TypeError(
-                f"Scaler does not provide required attribute "
-                f"{attribute!r}."
-            )
-
-    if len(scaler.mean_) != DIM_V3:
-        raise ValueError(
-            f"Scaler mean has {len(scaler.mean_)} features; "
-            f"expected {DIM_V3}."
-        )
-
-    if len(scaler.scale_) != DIM_V3:
-        raise ValueError(
-            f"Scaler scale has {len(scaler.scale_)} features; "
-            f"expected {DIM_V3}."
-        )
-
-    return scaler
-
-def calculate_mlp_success(
-    model: torch.nn.Module,
-    clean_x: torch.Tensor,
-    adversarial_x: torch.Tensor,
-    threshold: float = THRESHOLD_V3,
-):
-    if clean_x.shape[0] != adversarial_x.shape[0]:
-        raise ValueError(
-            "Clean and adversarial batches must contain the same "
-            "number of samples."
-        )
-
-    with torch.no_grad():
-        clean_output = model(clean_x)
-        adversarial_output = model(adversarial_x)
-
-        clean_probabilities = _extract_malware_probabilities(
-            clean_output
-        )
-
-        adversarial_probabilities = (
-            _extract_malware_probabilities(
-                adversarial_output
-            )
-        )
-
-    clean_detected = clean_probabilities >= threshold
-    adversarial_evasive = adversarial_probabilities < threshold
-
-    success = clean_detected & adversarial_evasive
-
-    return {
-        "clean_probabilities": clean_probabilities,
-        "adversarial_probabilities": adversarial_probabilities,
-        "clean_detected": clean_detected,
-        "adversarial_evasive": adversarial_evasive,
-        "success": success,
-    }
-    
-
-
-def _extract_malware_probabilities(
-    output: torch.Tensor,
-) -> torch.Tensor:
-    """
-    Convert model output to one malware probability per sample.
-
-    Supported shapes:
-        (batch,)    -> one binary logit
-        (batch, 1)  -> one binary logit
-        (batch, 2)  -> [benign_logit, malware_logit]
-    """
-    if output.ndim == 1:
-        return torch.sigmoid(output)
-
-    if output.ndim == 2 and output.shape[1] == 1:
-        return torch.sigmoid(output[:, 0])
-
-    if output.ndim == 2 and output.shape[1] == 2:
-        return torch.softmax(output, dim=1)[:, 1]
-
-    raise ValueError(
-        "Unsupported model output shape: "
-        f"{tuple(output.shape)}"
-    )
-    
-
-
-
-
-def remove_module_prefix(
-    state_dict: Mapping[str, torch.Tensor],
-) -> Dict[str, torch.Tensor]:
-    """
-    Remove the prefix added by DataParallel or DistributedDataParallel.
-    """
-    return {
-        key.removeprefix("module."): value
-        for key, value in state_dict.items()
-    }
-
-
-
-
-
-# =========================================================
-# Model helpers
-# =========================================================
-
-def extract_state_dict(
-    checkpoint: Any,
-) -> Mapping[str, torch.Tensor]:
-    """
-    Extract a PyTorch state dictionary from common checkpoint formats.
-    """
-    if not isinstance(checkpoint, dict):
-        raise TypeError(
-            f"Checkpoint must be a dictionary, got {type(checkpoint)}."
-        )
-
-    for key in (
-        "model_state_dict",
-        "state_dict",
-        "model",
-        "network",
-    ):
-        value = checkpoint.get(key)
-
-        if isinstance(value, dict):
-            return value
-
-    if checkpoint and all(
-        isinstance(value, torch.Tensor)
-        for value in checkpoint.values()
-    ):
-        return checkpoint
-
-    raise ValueError(
-        "Could not locate a model state dictionary in the checkpoint."
-    )

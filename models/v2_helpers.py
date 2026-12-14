@@ -5,24 +5,26 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import torch
 import torch.nn as nn
-from sklearn.metrics import accuracy_score, confusion_matrix,roc_auc_score
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    roc_auc_score,
+)
 
-import settings
+from models.v2_scaler import (
+    TorchSignedLogScaler,
+)
 
-from models.v2_ffnn import PENetwork
-from models.v2_scaler import TorchSignedLogScaler
-from data.v2_sorel_data_loader import SharedData
+from data.v2_sorel_data_loader import (
+    SharedData,
+)
 
+from settings import (
+    EVAL_BATCH_SIZE, 
+    DIM_V2
+)
 
-
-DIM_V2 = int(settings.DIM_V2)
-EVAL_BATCH_SIZE = int(settings.EVAL_BATCH_SIZE)
-USE_MALWARE = settings.USE_MALWARE
-USE_COUNTS = settings.USE_COUNTS 
-USE_TAGS = settings.USE_TAGS 
-N_TAGS = settings.N_TAGS 
-THRESHOLD_V2 = settings.THRESHOLD_V2
-
+DIM = int(DIM_V2)
 # ---------------------------------------------------------------------
 # Evaluate one model
 # ---------------------------------------------------------------------
@@ -329,9 +331,9 @@ def predict_probs(
                 f"received shape {batch_raw_np.shape}."
             )
 
-        if batch_raw_np.shape[1] != DIM_V2:
+        if batch_raw_np.shape[1] != DIM:
             raise ValueError(
-                f"Expected {DIM_V2} EMBER-v2 features, "
+                f"Expected {DIM} EMBER-v2 features, "
                 f"received shape {batch_raw_np.shape}."
             )
 
@@ -789,108 +791,3 @@ def summarize(
 
     return out
 
-
-
-
-
-
-def load_sorel_v2_detector(
-    checkpoint_path,
-    device,
-) -> nn.Module:
-
-    model = PENetwork(
-        use_malware=USE_MALWARE,
-        use_counts=USE_COUNTS,
-        use_tags=USE_TAGS,
-        n_tags=N_TAGS,
-        feature_dimension=DIM_V2,
-    ).to(
-        device
-    )
-
-    checkpoint = torch.load(
-        checkpoint_path,
-        map_location=device,
-    )
-
-    # Support either a direct state_dict or a wrapped checkpoint.
-    if isinstance(checkpoint, dict):
-
-        if "model_state_dict" in checkpoint:
-            state_dict = checkpoint[
-                "model_state_dict"
-            ]
-
-        elif "state_dict" in checkpoint:
-            state_dict = checkpoint[
-                "state_dict"
-            ]
-
-        else:
-            state_dict = checkpoint
-
-    else:
-        state_dict = checkpoint
-
-    model.load_state_dict(
-        state_dict
-    )
-
-    model.eval()
-
-    return model
-
-
-
-
-@torch.no_grad()
-def calculate_sorel_success(
-    model: nn.Module,
-    clean_x: torch.Tensor,
-    adversarial_x: torch.Tensor,
-    threshold: float = THRESHOLD_V2,
-):
-
-    model.eval()
-
-    clean_logits = model(
-        clean_x
-    )
-
-    adversarial_logits = model(
-        adversarial_x
-    )
-
-    clean_probs = torch.sigmoid(
-        clean_logits[:, 1]
-    )
-
-    adversarial_probs = torch.sigmoid(
-        adversarial_logits[:, 1]
-    )
-
-    clean_detected = (
-        clean_probs >= threshold
-    )
-
-    adversarial_evasive = (
-        adversarial_probs < threshold
-    )
-
-    success = (
-        clean_detected
-        & adversarial_evasive
-    )
-
-    return {
-        "clean_probs": clean_probs,
-        "adversarial_probs": adversarial_probs,
-        "clean_detected": clean_detected,
-        "adversarial_evasive": adversarial_evasive,
-        "success": success,
-    }
-    
-    
-    
-    

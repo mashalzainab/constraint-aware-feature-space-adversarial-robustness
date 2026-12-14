@@ -1,0 +1,11 @@
+# Python 3.10 (TabularBench does not support Python >= 3.11)
+tabularbench==0.1.0        # also installs torch 1.12
+numpy==1.23.5
+pandas==1.5.3
+scipy==1.15.3
+sympy==1.14.0
+scikit-learn==1.7.2
+joblib==1.6.0
+lmdb==1.2.4                # SOREL-20M feature database
+msgpack==1.2.4
+autoattack @ git+https://github.com/fra31/auto-attack   # AutoAttack baseline (RQ2)

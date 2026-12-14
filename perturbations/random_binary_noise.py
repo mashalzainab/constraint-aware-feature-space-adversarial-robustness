@@ -3,16 +3,11 @@ import random
 import hashlib
 import csv
 
- 
-
- 
+  
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
- 
-
- 
 
 def generate_unrealizable_noise_bytes(
     data: bytes,
@@ -202,8 +197,8 @@ def generate_unrealizable_dataset_same_selection(
 
 if __name__ == "__main__":
     generate_unrealizable_dataset_same_selection(
-        input_dir="/media/mzainab/Extreme SSD1/VirusShare_00499_and_conatix/unpacked_exe/",
-        output_dir="/media/mzainab/Extreme SSD1/constraint_learning_dataset/validity_set/perturbed_files/random_binary_noise",
+        input_dir="/path/to/your/input/files",
+        output_dir="/path/to/your/output/files",
         num_files=10_000,
         corruption_budgets=(0.0001, 0.001, 0.01),
         selection_seed=1234,   # must match your salt-and-pepper script

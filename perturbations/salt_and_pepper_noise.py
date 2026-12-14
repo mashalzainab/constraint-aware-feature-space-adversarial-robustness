@@ -138,8 +138,8 @@ def perturb_dataset_multiple_budgets(
 
 if __name__ == "__main__":
     perturb_dataset_multiple_budgets(
-        input_dir="/media/mzainab/Extreme SSD1/VirusShare_00499_and_conatix/unpacked_exe/",
-        output_dir="/media/mzainab/Extreme SSD1/constraint_learning_dataset/validity_set/perturbed_files/salt_and_pepper_noise",
+        input_dir="/path/to/your/input/files",
+        output_dir="/path/to/your/output/files",
         num_files=10_000,
         budgets=(0.0001, 0.001, 0.01),
         seed=1234,

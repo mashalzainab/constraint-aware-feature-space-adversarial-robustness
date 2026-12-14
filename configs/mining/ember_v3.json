@@ -1,0 +1,70 @@
+{
+  "seed": 42,
+  "dimension": 2568,
+  "feature_names": "data/ember_v3/feature_names.json",
+  "samples_per_population": 100000,
+  "sample_sizes": {
+    "nonfunctional": 36234
+  },
+  "allow_smaller_populations": true,
+  "splits": {
+    "discovery": 0.6,
+    "validation": 0.2,
+    "test": 0.2
+  },
+  "populations": {
+    "nonfunctional": {
+      "features": "data/ember_v3/populations/nonfunctional_features.npy",
+      "format": "npy",
+      "dtype": "float32",
+      "rows": 36234
+    },
+    "benign": {
+      "features": "data/ember_v3/ember2024/X_train.dat",
+      "format": "memmap",
+      "dtype": "float32",
+      "rows": 4680000,
+      "labels": "data/ember_v3/ember2024/y_train.dat",
+      "labels_dtype": "int32",
+      "label_value": 0
+    },
+    "malware": {
+      "features": "data/ember_v3/ember2024/X_train.dat",
+      "format": "memmap",
+      "dtype": "float32",
+      "rows": 4680000,
+      "labels": "data/ember_v3/ember2024/y_train.dat",
+      "labels_dtype": "int32",
+      "label_value": 1
+    },
+    "transformed": {
+      "features": "data/ember_v3/populations/transformed_k1_variants_features.npy",
+      "format": "npy",
+      "dtype": "float32",
+      "rows": 104722
+    }
+  },
+  "paired_features": {
+    "original_features": "data/ember_v3/paired_features/original_features.npy",
+    "transformed_features": "data/ember_v3/paired_features/transformed_features.npy",
+    "pair_manifest": "data/ember_v3/paired_features/pair_manifest.csv"
+  },
+  "pipeline": {
+    "manifest": "data/ember_v3/population_manifest.csv",
+    "output_dir": "catalogs/ember_v3",
+    "stages": [
+      "type",
+      "boundary",
+      "mutability",
+      "monotonicity",
+      "relational",
+      "plausibility"
+    ],
+    "batch_size": 8192,
+    "atol": 1e-06,
+    "rtol": 0.0
+  },
+  "plausibility": {
+    "warnings_file": "assets/pefile_warnings.txt"
+  }
+}

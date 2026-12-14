@@ -1,3 +1,4 @@
+import torch 
 import torch.nn as nn 
   
 
@@ -87,7 +88,5 @@ class PENetwork(nn.Module):
 
         return outputs
     
-
-
 
 

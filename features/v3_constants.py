@@ -1,7 +1,3 @@
-import settings
-
-
-DIM = settings.DIM_V3
 
 BLOCK = {
     "general": 0,

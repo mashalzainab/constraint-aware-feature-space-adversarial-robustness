@@ -216,3 +216,24 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+__pycache__/
+*.pyc
+# Feature matrices and derived data are not redistributed.
+data/
+*.npy
+*.npz
+*.dat
+# Generated catalogs (the released ones live under catalogs/ and are force-added).
+*.expressions.pkl
+# Never commit PE binaries.
+*.exe
+*.dll
+*.bin
+
+# Training outputs and local bundles
+runs/
+bundles/
+.DS_Store
+

@@ -1,8 +1,4 @@
-import settings
-
-
-DIM = settings.DIM_V2
-
+from settings import DIM_V2 as DIM 
 # ============================================================
 # EMBER v2 processed-vector layout
 #

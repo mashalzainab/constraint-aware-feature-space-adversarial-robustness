@@ -1,0 +1,62 @@
+{
+  "seed": 42,
+  "dimension": 2381,
+  "feature_names": "data/ember_v2/feature_names.json",
+  "samples_per_population": 100000,
+  "sample_sizes": {
+    "nonfunctional": 26338
+  },
+  "allow_smaller_populations": true,
+  "splits": {
+    "discovery": 0.6,
+    "validation": 0.2,
+    "test": 0.2
+  },
+  "populations": {
+    "benign": {
+      "features": "data/ember_v2/populations/train_benign_features.npy",
+      "format": "npy",
+      "dtype": "float32",
+      "rows": 100000
+    },
+    "malware": {
+      "features": "data/ember_v2/populations/train_malware_features.npy",
+      "format": "npy",
+      "dtype": "float32",
+      "rows": 100000
+    },
+    "nonfunctional": {
+      "features": "data/ember_v2/populations/missing_unsuccessful_features.npy",
+      "format": "npy",
+      "dtype": "float32",
+      "rows": 26338
+    },
+    "transformed": {
+      "features": "data/ember_v2/populations/transformed_k1_variants_features.npy",
+      "format": "npy",
+      "dtype": "float32",
+      "rows": 104722
+    }
+  },
+  "paired_features": {
+    "original_features": "data/ember_v2/paired_features/original_features.npy",
+    "transformed_features": "data/ember_v2/paired_features/transformed_features.npy",
+    "pair_manifest": "data/ember_v2/paired_features/pair_manifest.csv"
+  },
+  "pipeline": {
+    "manifest": "data/ember_v2/population_manifest.csv",
+    "output_dir": "catalogs/ember_v2",
+    "stages": [
+      "type",
+      "boundary",
+      "mutability",
+      "monotonicity",
+      "relational",
+      "plausibility"
+    ],
+    "batch_size": 8192,
+    "atol": 1e-06,
+    "rtol": 0.0
+  },
+  "plausibility": {}
+}
