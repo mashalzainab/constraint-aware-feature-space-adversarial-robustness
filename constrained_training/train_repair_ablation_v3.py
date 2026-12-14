@@ -101,7 +101,7 @@ def _apply(proj, drop):
 
 
 def install(drop):
-    import constrained_attack.fast_manual_projector as fmp
+    import constrained_attack.fast_manual_projector_v3 as fmp
     import constrained_training.train_repair_v3 as T
     try:
         import constrained_attack  # noqa: F401  (so its oracle is patched too)

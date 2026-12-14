@@ -13,6 +13,8 @@ Real attack datasets are never used for calibration, training or model selection
 """
 from __future__ import annotations
 
+import functools
+import importlib
 import argparse
 import csv
 import json
@@ -25,17 +27,20 @@ import numpy as np
 import torch
 from torch import nn
 
+
+
 from data.v3_shared_data import prepare_shared_data
 from models.v3_mlp import EmberNNTorch
-from constrained_attack.run_rq2_comparison import gradient_pgd
-from constrained_attack.manual_relational_optimizer import (
+from constrained_attack.repair_v3_attack import gradient_pgd, evaluate_constraints
+from constrained_attack.relational_optimizer_v3 import (
     ManualRelationalBatchedProjector,
     _manual_failures,
 )
 from constrained_attack.batched_rtm_dykstra import BatchedRTMProjector
-from constrained_attack.fast_manual_projector import (
+from constrained_attack.fast_manual_projector_v3 import (
     FastManualRelationalProjector, bundle_kwargs, make_validator, BUNDLE_PARTS,
 )
+
 
 
 def seed_all(seed: int):
@@ -117,6 +122,86 @@ def _load_resume(spec, out, device):
     raise FileNotFoundError(f'no readable epoch_*.pt under {spec}')
 
 
+
+
+def use_catalog_dir(directory, expected_rtm_rules=None):
+    global _ACTIVE
+    directory = Path(directory).expanduser()
+    for cat in ("type", "boundary", "mutability", "monotonicity", "relational"):
+        if not (directory / f"{cat}_constraints.json").is_file():
+            raise FileNotFoundError(f"{directory} has no {cat}_constraints.json")
+
+    lc = importlib.import_module("constraint_mining.load_constraints")
+    init = lc.ConstraintLoader.__init__
+    if init.__defaults__:
+        init.__defaults__ = (directory,) + tuple(init.__defaults__[1:])
+    if hasattr(lc, "DEFAULT_DIRECTORY"):
+        lc.DEFAULT_DIRECTORY = directory
+    try:
+        schema = importlib.import_module("constraint_mining.schema")
+        if hasattr(schema, "DEFAULT_DIRECTORY"):
+            schema.DEFAULT_DIRECTORY = directory
+    except ImportError:
+        pass
+
+    if expected_rtm_rules is not None:
+        arp = importlib.import_module("constrained_attack.projections.affine_relational_projection")
+        original = getattr(arp.load_affine_relational_projector, "__wrapped_original__",
+                           arp.load_affine_relational_projector)
+
+        @functools.wraps(original)
+        def patched(*args, **kwargs):
+            kwargs["expected_rules"] = int(expected_rtm_rules)
+            return original(*args, **kwargs)
+
+        patched.__wrapped_original__ = original
+        arp.load_affine_relational_projector = patched
+        for mod in ("constrained_attack.manual_relational_optimizer", "constrained_attack.batched_rtm_dykstra"):
+            try:
+                m = importlib.import_module(mod)
+            except ImportError:
+                continue
+            if hasattr(m, "load_affine_relational_projector"):
+                m.load_affine_relational_projector = patched
+
+    check = lc.ConstraintLoader()
+    if Path(check.directory).resolve() != directory.resolve():
+        raise RuntimeError(f"ConstraintLoader still points at {check.directory}")
+    _ACTIVE = (str(directory), expected_rtm_rules)
+    print(f"[catalogs] using {directory}" +
+          (f" (expected mined RTM rules: {expected_rtm_rules})" if expected_rtm_rules is not None else ""))
+    return directory
+
+
+
+def add_arguments(parser):
+    parser.add_argument("--catalog-dir", default=None,
+                        help="catalog directory for all RePAIR loaders (default: taken from the constraint "
+                             "bundle's metadata, else catalogs/ember_v3)")
+    parser.add_argument("--expected-rtm-rules", type=int, default=None,
+                        help="number of mined RTM rules in --catalog-dir (default: from the bundle metadata)")
+
+
+def apply(args):
+    """Use --catalog-dir, or the catalog directory recorded in --constraint-bundle's metadata."""
+    directory, count = getattr(args, "catalog_dir", None), getattr(args, "expected_rtm_rules", None)
+    bundle = getattr(args, "constraint_bundle", None)
+    if bundle:
+        meta = json.loads(str(np.load(bundle)["meta"]))
+        b_dir, b_cnt = meta.get("catalog_dir"), meta.get("expected_rtm_rules")
+        if directory is None and b_dir:
+            directory = b_dir
+        if count is None and b_cnt is not None:
+            count = b_cnt
+        if b_dir and directory and Path(b_dir).resolve() != Path(directory).resolve():
+            raise SystemExit(f"bundle {bundle} was built from catalogs {b_dir}, not {directory}")
+    if directory is None:
+        return None
+    return use_catalog_dir(directory, count)
+
+
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mode', choices=('clean','repair'), required=True)
@@ -148,10 +233,9 @@ def main():
                    help='repair_constraints_v2.npz from build_repair_constraints_v2.py (RePAIR data only)')
     p.add_argument('--bundle-parts', default=','.join(BUNDLE_PARTS),
                    help='comma list of bundle parts to apply: ' + ','.join(BUNDLE_PARTS))
-    from attack_allignment.catalog_override import add_arguments as _cat_args, apply as _cat_apply
-    _cat_args(p)
+    add_arguments(p)
     args = p.parse_args()
-    _cat_apply(args)
+    apply(args)
     if args.batch_size % 3 or args.batch_size < 3:
         p.error('--batch-size must be positive and divisible by 3')
     if args.pgd_steps <= 0 or args.epsilon <= 0:
@@ -330,7 +414,6 @@ def main():
                 if np.any(l2 > args.epsilon + max(2e-4, args.epsilon*2e-3)):
                     raise RuntimeError(f'L2 budget violation: maximum observed {l2.max():.6f}')
                 # Explicitly certify projected vectors before using them in training.
-                from constrained_attack.run_rq2_comparison import evaluate_constraints
                 cv, *_ = evaluate_constraints(xadv, xm_raw, validator)
                 if not np.all(cv):
                     violations += int((~cv).sum())

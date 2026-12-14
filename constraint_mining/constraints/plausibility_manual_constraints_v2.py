@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from ember_features.v2_constants import (
+from features.v2_constants import (
     DIM,
     IDX,
     DIR,

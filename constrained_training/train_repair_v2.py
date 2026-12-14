@@ -341,8 +341,8 @@ def main():
                    unchanged_adv_fraction=(unchanged_total / num_adv) if num_adv else float("nan"),
                    seconds_per_update=float(np.mean(secs)), elapsed_seconds=float(time.perf_counter() - t_start))
         if args.eval_each_epoch:
-            from src.models.ffnn_v2_helpers import evaluate_model
-            from src.models.v2_scaler import TorchSignedLogScaler
+            from models.v2_helpers import evaluate_model
+            from models.v2_scaler import TorchSignedLogScaler
             for s in evaluate_model(model=model, shared=shared, threshold=threshold, include_attacks=True,
                                     scaler=TorchSignedLogScaler()):
                 key = s["name"].lower().replace(" ", "_")

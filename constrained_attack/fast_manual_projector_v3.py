@@ -130,9 +130,6 @@ class _UnionEngine(BatchedRTMProjector):
         budget = np.linalg.norm((out[:, self.idx_np] - x0[:, self.idx_np]) /
                                 self.scale_np[self.idx_np][None, :], axis=1)
         valid &= budget <= self.epsilon + tol
-        if self.feature_eps_np is not None:
-            ch = np.abs((out[:, self.idx_np] - x0[:, self.idx_np]) / self.scale_np[self.idx_np][None, :])
-            valid &= np.all(ch <= self.feature_eps_np[self.idx_np][None, :] + tol, axis=1)
         worst = np.zeros(len(out))
         for j, (fi, a, rhs, eq) in enumerate(self._val_rules):
             act = active_all[:, j]
@@ -293,7 +290,7 @@ class _UnionEngine(BatchedRTMProjector):
             ext = self.feature_eps_m[None, :] * self.scale_m[None, :]
             low_raw = torch.maximum(low_raw, om - ext)
             high_raw = torch.minimum(high_raw, om + ext)
-        if row_low_raw is not None:       # optional per-row raw box (e.g. signed-log caps, EMBER-v2)
+        if row_low_raw is not None:       # optional per-row raw box (e.g. signed-log, EMBER-v2)
             low_raw = torch.maximum(low_raw, torch.as_tensor(row_low_raw, device=dev, dtype=dt).index_select(1, self.idx_t))
         if row_high_raw is not None:
             high_raw = torch.minimum(high_raw, torch.as_tensor(row_high_raw, device=dev, dtype=dt).index_select(1, self.idx_t))
@@ -413,7 +410,6 @@ class FastManualRelationalProjector(mro.ManualRelationalBatchedProjector):
             sweeps=self.sweeps, chunk_size=self.chunk_size,
             monotonic_increase=self.monotonic_increase,
             monotonic_decrease=self.monotonic_decrease,
-            per_feature_epsilon_scaled=self.per_feature_epsilon_scaled,
             block_mode=block_mode)
         self._codes = sorted(self.manual_alternatives)
         self._mode_pos = {}
@@ -539,7 +535,7 @@ class FastManualRelationalProjector(mro.ManualRelationalBatchedProjector):
 # Constraint bundle (build_repair_constraints_v2.py) and a matching validator
 # ---------------------------------------------------------------------------
 
-BUNDLE_PARTS = ("mask", "caps", "direction", "bounds", "relations")
+BUNDLE_PARTS = ("mask", "direction", "bounds", "relations")
 
 
 def bundle_kwargs(path, parts=BUNDLE_PARTS):
@@ -553,8 +549,6 @@ def bundle_kwargs(path, parts=BUNDLE_PARTS):
     kw = {}
     if "mask" in parts:
         kw["mutable_mask_override"] = data["mask"].astype(bool)
-    if "caps" in parts:
-        kw["per_feature_epsilon_scaled"] = data["per_feature_epsilon_scaled"].astype(np.float64)
     if "direction" in parts:
         kw["monotonic_increase"] = data["increase"].astype(bool)
         kw["monotonic_decrease"] = data["decrease"].astype(bool)
@@ -572,5 +566,4 @@ def make_validator(projector, scale, epsilon, device, chunk_size=128):
         projector.mask, scale, projector.kinds, projector.lower.copy(), projector.upper.copy(),
         list(projector.rtm), epsilon=epsilon, device=device, sweeps=1, chunk_size=chunk_size,
         monotonic_increase=projector.monotonic_increase,
-        monotonic_decrease=projector.monotonic_decrease,
-        per_feature_epsilon_scaled=projector.per_feature_epsilon_scaled)
+        monotonic_decrease=projector.monotonic_decrease)

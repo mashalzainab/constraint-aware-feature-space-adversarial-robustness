@@ -45,7 +45,6 @@ class BatchedRTMProjector:
     def __init__(self, mask, scale, kinds, lower, upper, rules, *,
                  epsilon=1.0, device=None, dtype=torch.float64,
                  monotonic_increase=None, monotonic_decrease=None,
-                 per_feature_epsilon_scaled=None,
                  feasibility_tol=1e-6, convergence_tol=1e-8, sweeps=150,
                  chunk_size=128):
         mask = np.asarray(mask, dtype=bool)
@@ -80,14 +79,6 @@ class BatchedRTMProjector:
         self.all_discrete_np = np.isin(kinds, ['integer', 'binary'])
         self.inc_np = np.zeros(self.dim, dtype=bool) if monotonic_increase is None else np.asarray(monotonic_increase, bool)
         self.dec_np = np.zeros(self.dim, dtype=bool) if monotonic_decrease is None else np.asarray(monotonic_decrease, bool)
-        # Feature-specific cap is in StandardScaler coordinates, just like L2.
-        # None disables this refinement; a zero cap freezes the coordinate.
-        self.feature_eps_np = None
-        if per_feature_epsilon_scaled is not None:
-            e = np.asarray(per_feature_epsilon_scaled, dtype=np.float64)
-            if e.shape != (self.dim,) or not np.isfinite(e).all() or np.any(e < 0):
-                raise ValueError('per_feature_epsilon_scaled must be finite nonnegative (DIM,)')
-            self.feature_eps_np = e.copy()
         if self.inc_np.shape != (self.dim,) or self.dec_np.shape != (self.dim,):
             raise ValueError('Monotonicity mask shape mismatch')
         if np.any(self.inc_np & self.dec_np & mask):
@@ -103,9 +94,6 @@ class BatchedRTMProjector:
         self.hi_static = torch.as_tensor(self.upper_np[self.idx_np], device=self.device, dtype=dtype)
         self.inc_m = torch.as_tensor(self.inc_np[self.idx_np], device=self.device)
         self.dec_m = torch.as_tensor(self.dec_np[self.idx_np], device=self.device)
-        self.feature_eps_m = (None if self.feature_eps_np is None else
-                              torch.as_tensor(self.feature_eps_np[self.idx_np],
-                                              device=self.device, dtype=dtype))
         self.discrete_t = torch.as_tensor(self.discrete_np, device=self.device)
         pos = np.full(self.dim, -1, dtype=int)
         pos[self.idx_np] = np.arange(self.mutable_count)
@@ -255,10 +243,6 @@ class BatchedRTMProjector:
         budget = np.linalg.norm((out[:, self.idx_np] - x0[:, self.idx_np]) /
                                 self.scale_np[self.idx_np][None, :], axis=1)
         valid &= budget <= self.epsilon + tol
-        if self.feature_eps_np is not None:
-            change_scaled = np.abs((out[:, self.idx_np] - x0[:, self.idx_np]) /
-                                   self.scale_np[self.idx_np][None, :])
-            valid &= np.all(change_scaled <= self.feature_eps_np[self.idx_np][None, :] + tol, axis=1)
         worst = np.zeros(B)
         for rule in self.all_rules:
             fi = np.asarray(rule.indices, dtype=int)
@@ -473,12 +457,6 @@ class BatchedRTMProjector:
 
         checks["budget"] = budget <= self.epsilon + tol
         checks["per_feature_epsilon"] = np.ones(B, dtype=bool)
-        if self.feature_eps_np is not None:
-            d = np.abs((out[:, self.idx_np] - x0[:, self.idx_np]) /
-                       self.scale_np[self.idx_np][None, :])
-            checks["per_feature_epsilon"] = np.all(
-                d <= self.feature_eps_np[self.idx_np][None, :] + tol, axis=1)
-
         worst = np.zeros(B, dtype=np.float64)
 
         for rule in self.all_rules:

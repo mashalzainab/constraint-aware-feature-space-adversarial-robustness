@@ -24,7 +24,7 @@ The six affine rules are compiled into OR-mode affine clauses; for each sample
 the branch satisfied by the certified baseline x0 is selected (exactly the v3
 mechanism). The three non-affine rules are neutralized by freezing
 {numstrings, printables, avlength, general_num_imports, general_num_exports}
-at their baseline values (per_feature_epsilon_scaled = 0), so a feasible
+at their baseline values, so a feasible
 baseline keeps satisfying them regardless of how the mutable features move.
 
 Acceptance is decided by the EXACT v2 Python validator, never by the affine
@@ -325,11 +325,6 @@ class ManualRelationalBatchedProjectorV2:
         # Non-frozen cap = epsilon is never binding (the L2 ball already caps
         # any single scaled coordinate at epsilon), so it adds no restriction.
         self.frozen_idx = np.asarray(_frozen_scalar_indices(), dtype=int)
-        self.per_feature_epsilon_scaled = np.full(
-            self.dim, self.epsilon, dtype=np.float64
-        )
-        self.per_feature_epsilon_scaled[self.frozen_idx] = 0.0
-
         self._cache = {}
 
     def _optimizer(self, signature, manual):
@@ -345,7 +340,6 @@ class ManualRelationalBatchedProjectorV2:
                 device=self.device,
                 sweeps=self.sweeps,
                 chunk_size=self.chunk_size,
-                per_feature_epsilon_scaled=self.per_feature_epsilon_scaled,
             )
         return self._cache[signature]
 

@@ -480,8 +480,7 @@ class ManualRelationalBatchedProjector:
 
     def __init__(self, scaler_scale, *, epsilon=1.0, device='cuda', sweeps=150,
                  chunk_size=128, transformation=None,
-                 monotonic_increase=None, monotonic_decrease=None,
-                 per_feature_epsilon_scaled=None):
+                 monotonic_increase=None, monotonic_decrease=None):
         if transformation is not None:
             raise NotImplementedError('Manual relational pilot does not compile transformation monotonicity')
         self.scale = np.asarray(scaler_scale, dtype=np.float64)
@@ -506,7 +505,6 @@ class ManualRelationalBatchedProjector:
             raise RuntimeError('MZ/signature rules involve mutable features; cannot omit from optimization')
         self.monotonic_increase = monotonic_increase
         self.monotonic_decrease = monotonic_decrease
-        self.per_feature_epsilon_scaled = per_feature_epsilon_scaled
         self._cache = {}
 
     def _optimizer(self, signature, manual):
@@ -516,8 +514,7 @@ class ManualRelationalBatchedProjector:
                 self.rtm + manual, epsilon=self.epsilon,
                 device=self.device, sweeps=self.sweeps, chunk_size=self.chunk_size,
                 monotonic_increase=self.monotonic_increase,
-                monotonic_decrease=self.monotonic_decrease,
-                per_feature_epsilon_scaled=self.per_feature_epsilon_scaled)
+                monotonic_decrease=self.monotonic_decrease)
         return self._cache[signature]
 
     def project(self, proposal, original):

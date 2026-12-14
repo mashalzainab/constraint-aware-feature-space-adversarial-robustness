@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import numpy as np
-from ember_features.v3_constants import *
+from features.v3_constants import *
 
 WARNINGS_FILE = Path("assets/pefile_warnings.txt")
 EXPECTED_WARNING_COUNT = 87

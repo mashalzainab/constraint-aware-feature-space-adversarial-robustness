@@ -8,7 +8,7 @@ solved in one union Dykstra pass (the engine of fast_manual_projector.py), as fo
 
 Additions (all optional, all only add constraints or replace catalog values with bundle values):
   mutable_mask_override, lower_override, upper_override, drop_rtm_rule_ids,
-  monotonic_increase / monotonic_decrease, per_feature_epsilon_scaled.
+  monotonic_increase / monotonic_decrease.
 The v2 frozen scalars (non-affine guards) always stay frozen.
 
 make_backend_v2() builds ConstraintBackendV2 for any catalog directory (the backend itself
@@ -27,7 +27,7 @@ from constrained_attack.batched_rtm_dykstra import BatchedRTMProjector
 from constrained_attack.fast_manual_projector_v3 import _UnionEngine
 
 DIM_V2 = int(mrv2.DIM_V2)
-BUNDLE_PARTS = ("mask", "caps", "direction", "bounds", "relations")
+BUNDLE_PARTS = ("mask", "direction", "bounds", "relations")
 
 
 def _immutable_v2():
@@ -77,7 +77,7 @@ class FastManualRelationalProjectorV2(mrv2.ManualRelationalBatchedProjectorV2):
     def __init__(self, backend, *, epsilon=1.0, device="cuda", sweeps=150, chunk_size=128,
                  block_mode="ordered", mutable_mask_override=None, lower_override=None,
                  upper_override=None, drop_rtm_rule_ids=(), monotonic_increase=None,
-                 monotonic_decrease=None, per_feature_epsilon_scaled=None, scale_override=None,
+                 monotonic_decrease=None, scale_override=None,
                  unfreeze_string_counts=False):
         super().__init__(backend, epsilon=epsilon, device=device, sweeps=sweeps, chunk_size=chunk_size)
         self.avlength_triplet = None
@@ -90,7 +90,6 @@ class FastManualRelationalProjectorV2(mrv2.ManualRelationalBatchedProjectorV2):
             pr = int(SUBRANGES["strings"]["printables"][0])
             av = int(SUBRANGES["strings"]["avlength"][0])
             self.frozen_idx = np.asarray([i for i in self.frozen_idx if i not in (ns, pr, av)], dtype=int)
-            self.per_feature_epsilon_scaled[[ns, pr, av]] = self.epsilon
             self.avlength_triplet = (ns, pr, av)
         if scale_override is not None:
             # Raw-space metric used to pick the nearest feasible point. The v2 distance StandardScaler
@@ -117,12 +116,6 @@ class FastManualRelationalProjectorV2(mrv2.ManualRelationalBatchedProjectorV2):
             self.rtm = [r for r in self.rtm if str(r.id) not in drop]
         self.monotonic_increase = None if monotonic_increase is None else np.asarray(monotonic_increase, bool)
         self.monotonic_decrease = None if monotonic_decrease is None else np.asarray(monotonic_decrease, bool)
-        if per_feature_epsilon_scaled is not None:
-            caps = np.asarray(per_feature_epsilon_scaled, dtype=np.float64).copy()
-            if caps.shape != (self.dim,):
-                raise ValueError(f"per_feature_epsilon_scaled must have shape ({self.dim},)")
-            self.per_feature_epsilon_scaled = caps
-        self.per_feature_epsilon_scaled[self.frozen_idx] = 0.0     # non-affine guards stay frozen
         self._build_engine(block_mode)
 
     # ------------------------------------------------------------------ engine
@@ -140,7 +133,6 @@ class FastManualRelationalProjectorV2(mrv2.ManualRelationalBatchedProjectorV2):
             sweeps=self.sweeps, chunk_size=self.chunk_size,
             monotonic_increase=self.monotonic_increase,
             monotonic_decrease=self.monotonic_decrease,
-            per_feature_epsilon_scaled=self.per_feature_epsilon_scaled,
             block_mode=block_mode)
         self._codes = sorted(self.manual_alternatives)
         self._mode_pos = {}
@@ -260,8 +252,7 @@ class FastManualRelationalProjectorV2(mrv2.ManualRelationalBatchedProjectorV2):
 
 
 def bundle_kwargs_v2(path, parts=BUNDLE_PARTS):
-    """Projector kwargs from a v2 bundle. Caps are NOT passed to the projector: for v2 they are
-    signed-log caps, enforced by the attack (see repair_v2_attack.py)."""
+    """Projector kwargs from a v2 bundle."""
     if not path:
         return {}, None
     unknown = set(parts) - set(BUNDLE_PARTS)
@@ -279,8 +270,7 @@ def bundle_kwargs_v2(path, parts=BUNDLE_PARTS):
         kw["upper_override"] = data["upper"].astype(np.float64)
     if "relations" in parts:
         kw["drop_rtm_rule_ids"] = [r for r in str(data["drop_rules"]).split(",") if r]
-    caps = data["per_feature_epsilon_scaled"].astype(np.float64) if "caps" in parts else None
-    return kw, caps
+    return kw 
 
 
 def make_validator_v2(projector, chunk_size=128):
@@ -290,5 +280,4 @@ def make_validator_v2(projector, chunk_size=128):
         projector.mask, projector.scale, projector.kinds, projector.lower.copy(), projector.upper.copy(),
         list(projector.rtm), epsilon=projector.epsilon, device=projector.device, sweeps=1,
         chunk_size=chunk_size, monotonic_increase=projector.monotonic_increase,
-        monotonic_decrease=projector.monotonic_decrease,
-        per_feature_epsilon_scaled=projector.per_feature_epsilon_scaled)
+        monotonic_decrease=projector.monotonic_decrease) 
